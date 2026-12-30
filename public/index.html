@@ -1,0 +1,619 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adory Services | Edición de Video Profesional</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Montserrat:wght@700;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-void: #030303; --bg-dark: #0a0a0c; --bg-card: #121216; --bg-elevated: #1a1a20;
+      --border-subtle: rgba(255,255,255,0.08); --border-strong: rgba(255,255,255,0.2);
+      --text-main: #f3f4f6; --text-muted: #9ca3af; --text-dim: #6b7280;
+      --danger: #ef4444; --success: #10b981; --radius: 12px;
+      --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg-void);
+      background-image: radial-gradient(circle at 50% 0%, rgba(255,255,255,0.06) 0%, transparent 60%),
+        linear-gradient(rgba(255,255,255,0.015) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.015) 1px, transparent 1px);
+      background-size: 100% 100%, 40px 40px, 40px 40px;
+      color: var(--text-main); font-family: 'Inter', sans-serif; min-height: 100vh; line-height: 1.6;
+    }
+    header { position: sticky; top: 0; z-index: 100; background: rgba(3,3,3,0.85); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border-subtle); }
+    .nav-container { max-width: 1280px; margin: 0 auto; padding: 1rem 2rem; display: flex; justify-content: space-between; align-items: center; }
+    .brand { display: flex; align-items: center; gap: 12px; cursor: pointer; text-decoration: none; color: var(--text-main); }
+    .brand svg { width: 46px; height: 46px; }
+    .brand-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 1.25rem; letter-spacing: 2px; line-height: 1; }
+    .brand-sub { font-size: 0.65rem; letter-spacing: 4px; color: var(--text-muted); margin-top: 2px; }
+    .nav-links { display: flex; align-items: center; gap: 1.5rem; list-style: none; }
+    .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 0.9rem; font-weight: 500; cursor: pointer; }
+    .nav-links a:hover, .nav-links a.active { color: #fff; }
+    .nav-auth { display: flex; align-items: center; gap: 10px; }
+    .user-badge { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 6px 12px; border-radius: 99px; font-size: 0.85rem; }
+    .role-tag { font-size: 0.65rem; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: #27272a; color: #d4d4d8; }
+    .role-tag.admin { background: #fff; color: #000; font-weight: 700; }
+    .btn { padding: 0.6rem 1.2rem; border-radius: 8px; font-size: 0.875rem; font-weight: 600; cursor: pointer; border: 1px solid transparent; display: inline-flex; align-items: center; gap: 8px; font-family: inherit; }
+    .btn-primary { background: #fff; color: #050505; }
+    .btn-primary:hover { background: #d4d4d8; }
+    .btn-outline { background: transparent; color: var(--text-main); border-color: var(--border-strong); }
+    .btn-outline:hover { background: rgba(255,255,255,0.06); }
+    .btn-danger { background: rgba(239,68,68,0.15); color: #fca5a5; border-color: rgba(239,68,68,0.3); }
+    .btn-sm { padding: 0.35rem 0.75rem; font-size: 0.78rem; }
+    main { max-width: 1280px; margin: 0 auto; padding: 0 2rem 4rem; }
+    .section { padding: 4rem 0; display: none; }
+    .section.active { display: block; }
+    .section-header { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 2.5rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 1rem; }
+    .section-title { font-family: 'Montserrat', sans-serif; font-size: 2rem; font-weight: 800; }
+    .section-subtitle { color: var(--text-muted); font-size: 0.95rem; }
+    .hero { padding: 5rem 0 3rem; text-align: center; }
+    .hero-tag { display: inline-block; padding: 4px 14px; border-radius: 99px; background: rgba(255,255,255,0.05); border: 1px solid var(--border-subtle); font-size: 0.75rem; letter-spacing: 2px; text-transform: uppercase; color: var(--text-muted); margin-bottom: 1.5rem; }
+    .hero h1 { font-family: 'Montserrat', sans-serif; font-size: clamp(2.5rem, 5vw, 4.2rem); font-weight: 900; margin-bottom: 1.5rem; background: linear-gradient(180deg,#fff,#a1a1aa); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .hero p { max-width: 680px; margin: 0 auto 2.5rem; color: var(--text-muted); font-size: 1.125rem; }
+    .hero-actions { display: flex; justify-content: center; gap: 1rem; flex-wrap: wrap; }
+    .stats-bar { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1.5rem; margin-top: 4rem; padding: 1.5rem; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius); }
+    .stat-val { font-family: 'Montserrat', sans-serif; font-size: 1.8rem; font-weight: 800; text-align: center; }
+    .stat-label { font-size: 0.8rem; color: var(--text-dim); text-transform: uppercase; text-align: center; }
+    .portfolio-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 1.8rem; }
+    .video-card { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius); overflow: hidden; display: flex; flex-direction: column; }
+    .video-thumb-wrapper { position: relative; aspect-ratio: 16/9; background: #000; cursor: pointer; }
+    .video-thumb-wrapper img { width: 100%; height: 100%; object-fit: cover; }
+    .play-overlay { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); }
+    .play-icon-circle { width: 58px; height: 58px; border-radius: 50%; background: rgba(255,255,255,0.2); border: 1px solid #fff; display: flex; align-items: center; justify-content: center; }
+    .video-duration { position: absolute; bottom: 10px; right: 10px; background: rgba(0,0,0,0.8); padding: 2px 8px; border-radius: 4px; font-size: 0.75rem; }
+    .video-body { padding: 1.25rem; display: flex; flex-direction: column; flex: 1; }
+    .video-category { font-size: 0.7rem; text-transform: uppercase; color: var(--text-dim); }
+    .video-title { font-size: 1.1rem; font-weight: 700; margin: 0.3rem 0; }
+    .video-desc { font-size: 0.875rem; color: var(--text-muted); margin-bottom: 1rem; flex: 1; }
+    .admin-card-actions { display: flex; gap: 8px; padding-top: 1rem; border-top: 1px solid var(--border-subtle); }
+    .chat-container { display: grid; grid-template-columns: 300px 1fr; background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius); height: 600px; overflow: hidden; }
+    .chat-sidebar { border-right: 1px solid var(--border-subtle); display: flex; flex-direction: column; background: var(--bg-dark); }
+    .chat-sidebar-header { padding: 1.1rem; border-bottom: 1px solid var(--border-subtle); font-weight: 700; font-size: 0.85rem; text-transform: uppercase; }
+    .chat-user-list { flex: 1; overflow-y: auto; list-style: none; }
+    .chat-user-item { padding: 1rem 1.2rem; border-bottom: 1px solid var(--border-subtle); cursor: pointer; }
+    .chat-user-item:hover, .chat-user-item.active { background: var(--bg-elevated); }
+    .chat-user-item.active { border-left: 3px solid #fff; }
+    .chat-main { display: flex; flex-direction: column; height: 100%; }
+    .chat-main-header { padding: 1rem 1.5rem; border-bottom: 1px solid var(--border-subtle); background: var(--bg-dark); }
+    .chat-messages { flex: 1; padding: 1.5rem; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+    .msg-bubble { max-width: 70%; padding: 0.85rem 1.1rem; border-radius: 12px; font-size: 0.9rem; }
+    .msg-bubble.user { align-self: flex-end; background: #fff; color: #050505; }
+    .msg-bubble.agent { align-self: flex-start; background: var(--bg-elevated); border: 1px solid var(--border-subtle); }
+    .msg-meta { font-size: 0.68rem; opacity: 0.6; margin-top: 4px; display: block; }
+    .chat-input-area { padding: 1rem 1.5rem; border-top: 1px solid var(--border-subtle); display: flex; gap: 10px; background: var(--bg-dark); }
+    .chat-input-area input { flex: 1; background: var(--bg-elevated); border: 1px solid var(--border-subtle); color: #fff; padding: 0.75rem 1rem; border-radius: 8px; outline: none; }
+    .form-group { margin-bottom: 1.2rem; }
+    .form-group label { display: block; font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.4rem; }
+    .form-control { width: 100%; padding: 0.75rem 1rem; background: var(--bg-dark); border: 1px solid var(--border-subtle); border-radius: 8px; color: #fff; font-family: inherit; }
+    textarea.form-control { min-height: 90px; }
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 999; display: none; align-items: center; justify-content: center; padding: 1rem; }
+    .modal-backdrop.open { display: flex; }
+    .modal { background: var(--bg-card); border: 1px solid var(--border-strong); border-radius: var(--radius); width: 100%; max-width: 520px; padding: 2rem; position: relative; max-height: 90vh; overflow-y: auto; }
+    .modal-lg { max-width: 800px; }
+    .modal-close { position: absolute; top: 1rem; right: 1rem; background: none; border: none; color: #fff; font-size: 1.4rem; cursor: pointer; }
+    .auth-tabs { display: flex; gap: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem; }
+    .auth-tab { background: none; border: none; color: var(--text-muted); font-weight: 600; cursor: pointer; }
+    .auth-tab.active { color: #fff; border-bottom: 2px solid #fff; }
+    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+    .panel-box { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius); padding: 1.8rem; }
+    .info-sections-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; margin-top: 3rem; }
+    .info-card { background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 1.5rem; border-radius: var(--radius); text-align: left; }
+    #toast { position: fixed; bottom: 24px; right: 24px; background: #fff; color: #000; padding: 12px 20px; border-radius: 8px; font-weight: 600; transform: translateY(100px); opacity: 0; transition: all 0.3s; z-index: 2000; }
+    #toast.show { transform: translateY(0); opacity: 1; }
+    @media (max-width: 860px) { .chat-container { grid-template-columns: 1fr; } .chat-sidebar { display: none; } .admin-grid { grid-template-columns: 1fr; } .nav-links { display: none; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="nav-container">
+      <a class="brand" onclick="navigate('home')">
+        <svg viewBox="0 0 200 180" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M72 45 H42 C34 45 30 50 30 58 V95 L42 88 V60 C42 57 44 56 47 56 H72 Z" fill="white"/>
+          <path d="M128 45 H158 C166 45 170 50 170 58 V95 L158 88 V60 C158 57 156 56 153 56 H128 Z" fill="white"/>
+          <path d="M82 35 H118 L142 135 H114 L96 65 L74 135 H46 L82 35 Z" fill="white"/>
+          <path d="M52 108 L158 72 L158 84 L52 120 Z" fill="#030303"/>
+          <path d="M65 120 L155 86 L155 96 L65 130 Z" fill="white"/>
+          <path d="M82 88 L120 102 L82 116 Z" fill="white" stroke="#030303" stroke-width="3" stroke-linejoin="round"/>
+        </svg>
+        <div>
+          <span class="brand-title">ADORY</span><br>
+          <span class="brand-sub">SERVICES</span>
+        </div>
+      </a>
+      <ul class="nav-links">
+        <li><a onclick="navigate('home')" id="nav-home" class="active">Inicio</a></li>
+        <li><a onclick="navigate('portfolio')" id="nav-portfolio">Portafolio</a></li>
+        <li><a onclick="navigate('chat')" id="nav-chat">Chat Privado</a></li>
+        <li id="nav-admin-item" style="display:none;"><a onclick="navigate('admin')" id="nav-admin">Panel Admin</a></li>
+      </ul>
+      <div class="nav-auth" id="nav-auth-area"></div>
+    </div>
+  </header>
+
+  <main>
+    <section id="section-home" class="section active">
+      <div class="hero">
+        <span class="hero-tag">Estudio Cinematográfico & Post-Producción</span>
+        <h1 id="hero-title-display">Cargando...</h1>
+        <p id="hero-subtitle-display"></p>
+        <div class="hero-actions">
+          <button class="btn btn-primary" onclick="navigate('portfolio')">Ver Portafolio</button>
+          <button class="btn btn-outline" onclick="navigate('chat')">Hablar con un Agente</button>
+        </div>
+        <div class="stats-bar">
+          <div><div class="stat-val">4K / 8K</div><div class="stat-label">Flujo de Trabajo</div></div>
+          <div><div class="stat-val">24-48h</div><div class="stat-label">Entrega Express</div></div>
+          <div><div class="stat-val">100%</div><div class="stat-label">Personalizado</div></div>
+        </div>
+        <div class="info-sections-grid" id="custom-sections-container"></div>
+      </div>
+    </section>
+
+    <section id="section-portfolio" class="section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Portafolio de Edición</h2>
+          <p class="section-subtitle">Proyectos editados y producidos por Adory Services</p>
+        </div>
+        <div id="admin-add-video-btn" style="display:none;">
+          <button class="btn btn-primary" onclick="openVideoModal()">+ Subir Video</button>
+        </div>
+      </div>
+      <div class="portfolio-grid" id="portfolio-grid"></div>
+    </section>
+
+    <section id="section-chat" class="section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Chat Privado con Agente</h2>
+          <p class="section-subtitle">Comunicación directa en tiempo real</p>
+        </div>
+      </div>
+      <div id="chat-not-logged">
+        <div class="panel-box" style="text-align:center; padding:3rem;">
+          <h3>Inicia sesión para chatear</h3>
+          <p style="color:var(--text-muted); margin:1rem 0;">Necesitas una cuenta para hablar con nuestro equipo.</p>
+          <button class="btn btn-primary" onclick="openAuthModal('login')">Iniciar Sesión / Registrarse</button>
+        </div>
+      </div>
+      <div id="chat-app" style="display:none;">
+        <div class="chat-container">
+          <div class="chat-sidebar" id="chat-sidebar">
+            <div class="chat-sidebar-header" id="chat-sidebar-title">Conversaciones</div>
+            <ul class="chat-user-list" id="chat-user-list"></ul>
+          </div>
+          <div class="chat-main">
+            <div class="chat-main-header">
+              <strong id="chat-with-name">Soporte Adory Services</strong>
+            </div>
+            <div class="chat-messages" id="chat-messages"></div>
+            <div class="chat-input-area">
+              <input type="text" id="chat-input" placeholder="Escribe tu mensaje..." onkeypress="if(event.key==='Enter') sendChatMessage()">
+              <button class="btn btn-primary" onclick="sendChatMessage()">Enviar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="section-admin" class="section">
+      <div class="section-header">
+        <div>
+          <h2 class="section-title">Panel de Administración</h2>
+          <p class="section-subtitle">Solo Adonias — Gestión de contenido y apartados</p>
+        </div>
+      </div>
+      <div class="admin-grid">
+        <div class="panel-box">
+          <h3>1. Editar Presentación (Hero)</h3>
+          <div class="form-group"><label>Título Principal</label><input type="text" id="admin-hero-title" class="form-control"></div>
+          <div class="form-group"><label>Subtítulo</label><textarea id="admin-hero-subtitle" class="form-control"></textarea></div>
+          <button class="btn btn-primary" onclick="saveHeroSettings()">Guardar Textos</button>
+        </div>
+        <div class="panel-box">
+          <h3>2. Añadir Apartado</h3>
+          <div class="form-group"><label>Título</label><input type="text" id="sec-title-input" class="form-control"></div>
+          <div class="form-group"><label>Contenido</label><textarea id="sec-desc-input" class="form-control"></textarea></div>
+          <button class="btn btn-primary" onclick="addCustomSection()">Añadir Apartado</button>
+          <div id="admin-sections-list" style="margin-top:1.5rem;"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="modal-backdrop" id="auth-modal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal('auth-modal')">✕</button>
+      <div class="auth-tabs">
+        <button class="auth-tab active" id="tab-login" onclick="switchAuthTab('login')">Iniciar Sesión</button>
+        <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">Registrarse</button>
+      </div>
+      <form id="form-login" onsubmit="handleLogin(event)">
+        <div class="form-group"><label>Usuario</label><input type="text" id="login-user" class="form-control" required></div>
+        <div class="form-group"><label>Contraseña</label><input type="password" id="login-pass" class="form-control" required></div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Entrar</button>
+      </form>
+      <form id="form-register" style="display:none;" onsubmit="handleRegister(event)">
+        <div class="form-group"><label>Usuario</label><input type="text" id="reg-user" class="form-control" required></div>
+        <div class="form-group"><label>Contraseña</label><input type="password" id="reg-pass" class="form-control" required></div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Crear Cuenta</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="video-modal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal('video-modal')">✕</button>
+      <h3 id="video-modal-title" style="margin-bottom:1rem;">Subir Video</h3>
+      <form onsubmit="saveVideo(event)">
+        <input type="hidden" id="video-edit-id">
+        <div class="form-group"><label>Título</label><input type="text" id="video-title" class="form-control" required></div>
+        <div class="form-group"><label>Categoría</label><input type="text" id="video-category" class="form-control" required></div>
+        <div class="form-group"><label>URL del Video (MP4 o YouTube)</label><input type="text" id="video-url" class="form-control" required></div>
+        <div class="form-group"><label>URL Miniatura</label><input type="text" id="video-thumb" class="form-control"></div>
+        <div class="form-group"><label>Descripción</label><textarea id="video-desc" class="form-control"></textarea></div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Guardar</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="player-modal">
+    <div class="modal modal-lg" style="padding:1.2rem; background:#000;">
+      <button class="modal-close" onclick="closePlayer()">✕</button>
+      <div id="player-container" style="width:100%; aspect-ratio:16/9; background:#000;"></div>
+      <div style="padding:1rem 0.5rem 0;"><h3 id="player-title"></h3><p id="player-desc" style="color:var(--text-muted);"></p></div>
+    </div>
+  </div>
+
+  <div id="toast"></div>
+  <script src="/socket.io/socket.io.js"></script>
+  <script>
+    let currentUser = null;
+    let token = localStorage.getItem('adory_token') || null;
+    let activeChatUser = null;
+    const socket = io();
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    async function api(url, opts = {}) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      const res = await fetch(url, { ...opts, headers });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Error en el servidor');
+      return data;
+    }
+
+    function navigate(section) {
+      document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+      document.getElementById('section-' + section).classList.add('active');
+      document.querySelectorAll('.nav-links a').forEach(a => a.classList.remove('active'));
+      const navEl = document.getElementById('nav-' + section);
+      if (navEl) navEl.classList.add('active');
+      if (section === 'home') renderHome();
+      if (section === 'portfolio') renderPortfolio();
+      if (section === 'chat') renderChatSection();
+      if (section === 'admin') renderAdminPanel();
+    }
+
+    function openAuthModal(tab = 'login') {
+      switchAuthTab(tab);
+      document.getElementById('auth-modal').classList.add('open');
+    }
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function switchAuthTab(tab) {
+      document.getElementById('tab-login').classList.toggle('active', tab === 'login');
+      document.getElementById('tab-register').classList.toggle('active', tab === 'register');
+      document.getElementById('form-login').style.display = tab === 'login' ? 'block' : 'none';
+      document.getElementById('form-register').style.display = tab === 'register' ? 'block' : 'none';
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      try {
+        const data = await api('/api/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('login-user').value.trim(),
+            password: document.getElementById('login-pass').value
+          })
+        });
+        token = data.token;
+        currentUser = data.user;
+        localStorage.setItem('adory_token', token);
+        localStorage.setItem('adory_user', JSON.stringify(currentUser));
+        closeModal('auth-modal');
+        updateAuthUI();
+        socket.emit('join', currentUser.username);
+        showToast('Bienvenido, ' + currentUser.username);
+        renderChatSection();
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      try {
+        await api('/api/register', {
+          method: 'POST',
+          body: JSON.stringify({
+            username: document.getElementById('reg-user').value.trim(),
+            password: document.getElementById('reg-pass').value
+          })
+        });
+        showToast('Cuenta creada. Ahora inicia sesión.');
+        switchAuthTab('login');
+      } catch (err) { showToast(err.message); }
+    }
+
+    function logout() {
+      token = null; currentUser = null; activeChatUser = null;
+      localStorage.removeItem('adory_token');
+      localStorage.removeItem('adory_user');
+      updateAuthUI();
+      navigate('home');
+      showToast('Sesión cerrada');
+    }
+
+    function updateAuthUI() {
+      const area = document.getElementById('nav-auth-area');
+      const adminNav = document.getElementById('nav-admin-item');
+      if (!currentUser) {
+        area.innerHTML = `
+          <button class="btn btn-outline btn-sm" onclick="openAuthModal('login')">Iniciar Sesión</button>
+          <button class="btn btn-primary btn-sm" onclick="openAuthModal('register')">Registrarse</button>`;
+        adminNav.style.display = 'none';
+      } else {
+        const isAdmin = currentUser.role === 'admin';
+        area.innerHTML = `
+          <div class="user-badge"><span>${currentUser.username}</span><span class="role-tag ${isAdmin ? 'admin' : ''}">${isAdmin ? 'ADMIN' : 'CLIENTE'}</span></div>
+          <button class="btn btn-outline btn-sm" onclick="logout()">Salir</button>`;
+        adminNav.style.display = isAdmin ? 'block' : 'none';
+      }
+      document.getElementById('admin-add-video-btn').style.display = (currentUser && currentUser.role === 'admin') ? 'block' : 'none';
+    }
+
+    async function renderHome() {
+      const s = await api('/api/settings');
+      document.getElementById('hero-title-display').textContent = s.heroTitle || '';
+      document.getElementById('hero-subtitle-display').textContent = s.heroSubtitle || '';
+      const c = document.getElementById('custom-sections-container');
+      c.innerHTML = '';
+      (s.customSections || []).forEach(sec => {
+        c.innerHTML += `<div class="info-card"><h4>${sec.title}</h4><p style="color:var(--text-muted);">${sec.desc}</p></div>`;
+      });
+    }
+
+    async function renderPortfolio() {
+      const videos = await api('/api/videos');
+      const grid = document.getElementById('portfolio-grid');
+      const isAdmin = currentUser && currentUser.role === 'admin';
+      grid.innerHTML = '';
+      if (!videos.length) { grid.innerHTML = '<p style="color:var(--text-muted);">No hay videos aún.</p>'; return; }
+      videos.forEach(v => {
+        const thumb = v.thumb || 'https://images.unsplash.com/photo-1485846234645-a62644f84728?auto=format&fit=crop&w=800&q=80';
+        const card = document.createElement('div');
+        card.className = 'video-card';
+        card.innerHTML = `
+          <div class="video-thumb-wrapper" onclick="playVideo(${v.id})">
+            <img src="${thumb}" alt="">
+            <div class="play-overlay"><div class="play-icon-circle">▶</div></div>
+            <span class="video-duration">HD / 4K</span>
+          </div>
+          <div class="video-body">
+            <span class="video-category">${v.category || 'Edición'}</span>
+            <h3 class="video-title">${v.title}</h3>
+            <p class="video-desc">${v.desc || ''}</p>
+            ${isAdmin ? `<div class="admin-card-actions">
+              <button class="btn btn-outline btn-sm" onclick="openVideoModal(${v.id})">Editar</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteVideo(${v.id})">Eliminar</button>
+            </div>` : ''}
+          </div>`;
+        grid.appendChild(card);
+      });
+    }
+
+    let cachedVideos = [];
+    async function openVideoModal(id = null) {
+      cachedVideos = await api('/api/videos');
+      const v = id ? cachedVideos.find(x => x.id === id) : null;
+      document.getElementById('video-modal-title').textContent = v ? 'Editar Video' : 'Subir Nuevo Video';
+      document.getElementById('video-edit-id').value = v ? v.id : '';
+      document.getElementById('video-title').value = v ? v.title : '';
+      document.getElementById('video-category').value = v ? v.category : '';
+      document.getElementById('video-url').value = v ? v.url : '';
+      document.getElementById('video-thumb').value = v ? v.thumb : '';
+      document.getElementById('video-desc').value = v ? v.desc : '';
+      document.getElementById('video-modal').classList.add('open');
+    }
+
+    async function saveVideo(e) {
+      e.preventDefault();
+      const id = document.getElementById('video-edit-id').value;
+      const payload = {
+        title: document.getElementById('video-title').value.trim(),
+        category: document.getElementById('video-category').value.trim(),
+        url: document.getElementById('video-url').value.trim(),
+        thumb: document.getElementById('video-thumb').value.trim(),
+        desc: document.getElementById('video-desc').value.trim()
+      };
+      try {
+        if (id) await api('/api/videos/' + id, { method: 'PUT', body: JSON.stringify(payload) });
+        else await api('/api/videos', { method: 'POST', body: JSON.stringify(payload) });
+        closeModal('video-modal');
+        renderPortfolio();
+        showToast('Guardado correctamente');
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function deleteVideo(id) {
+      if (!confirm('¿Eliminar este video?')) return;
+      try {
+        await api('/api/videos/' + id, { method: 'DELETE' });
+        renderPortfolio();
+        showToast('Video eliminado');
+      } catch (err) { showToast(err.message); }
+    }
+
+    async function playVideo(id) {
+      const videos = await api('/api/videos');
+      const v = videos.find(x => x.id === id);
+      if (!v) return;
+      document.getElementById('player-title').textContent = v.title;
+      document.getElementById('player-desc').textContent = v.desc || '';
+      const container = document.getElementById('player-container');
+      const yt = v.url.match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|embed\/))([\w-]{11})/);
+      if (yt) container.innerHTML = `<iframe width="100%" height="100%" src="https://www.youtube.com/embed/${yt[1]}?autoplay=1" frameborder="0" allowfullscreen></iframe>`;
+      else container.innerHTML = `<video width="100%" height="100%" controls autoplay src="${v.url}" style="object-fit:contain;"></video>`;
+      document.getElementById('player-modal').classList.add('open');
+    }
+    function closePlayer() {
+      document.getElementById('player-container').innerHTML = '';
+      closeModal('player-modal');
+    }
+
+    function renderChatSection() {
+      const notLogged = document.getElementById('chat-not-logged');
+      const chatApp = document.getElementById('chat-app');
+      if (!currentUser) { notLogged.style.display = 'block'; chatApp.style.display = 'none'; return; }
+      notLogged.style.display = 'none'; chatApp.style.display = 'block';
+      const isAdmin = currentUser.role === 'admin';
+      const sidebar = document.getElementById('chat-sidebar');
+      if (isAdmin) {
+        sidebar.style.display = 'flex';
+        renderAdminChatUsers();
+        if (!activeChatUser) {
+          document.getElementById('chat-with-name').textContent = 'Selecciona un cliente';
+          document.getElementById('chat-messages').innerHTML = '<p style="color:var(--text-muted);">Elige una conversación a la izquierda.</p>';
+        } else loadMessages(activeChatUser);
+      } else {
+        sidebar.style.display = 'none';
+        activeChatUser = currentUser.username;
+        document.getElementById('chat-with-name').textContent = 'Agente de Adory Services';
+        loadMessages(currentUser.username);
+      }
+    }
+
+    async function renderAdminChatUsers() {
+      const users = await api('/api/chat-users');
+      const list = document.getElementById('chat-user-list');
+      list.innerHTML = '';
+      if (!users.length) { list.innerHTML = '<li style="padding:1rem; color:var(--text-dim);">Sin clientes aún</li>'; return; }
+      users.forEach(name => {
+        const li = document.createElement('li');
+        li.className = 'chat-user-item ' + (activeChatUser === name ? 'active' : '');
+        li.textContent = name;
+        li.onclick = () => { activeChatUser = name; document.getElementById('chat-with-name').textContent = 'Cliente: ' + name; renderAdminChatUsers(); loadMessages(name); };
+        list.appendChild(li);
+      });
+    }
+
+    async function loadMessages(userId) {
+      const msgs = await api('/api/messages/' + encodeURIComponent(userId));
+      const box = document.getElementById('chat-messages');
+      box.innerHTML = '';
+      if (!msgs.length) { box.innerHTML = '<p style="color:var(--text-dim); text-align:center;">No hay mensajes aún.</p>'; return; }
+      msgs.forEach(m => appendMessageToDOM(m));
+    }
+
+    function appendMessageToDOM(m) {
+      const box = document.getElementById('chat-messages');
+      if (!activeChatUser) return;
+      if (m.userId && m.userId !== activeChatUser) return;
+      const div = document.createElement('div');
+      div.className = 'msg-bubble ' + (m.sender === 'user' ? 'user' : 'agent');
+      const time = new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      div.innerHTML = `${m.text}<span class="msg-meta">${m.sender === 'user' ? m.userId : 'Agente Adory'} • ${time}</span>`;
+      box.appendChild(div);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function sendChatMessage() {
+      if (!currentUser) return;
+      const input = document.getElementById('chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      if (currentUser.role === 'admin' && !activeChatUser) { showToast('Selecciona un cliente'); return; }
+      const from = currentUser.username;
+      const to = currentUser.role === 'admin' ? activeChatUser : 'Adonias';
+      socket.emit('private message', { from, to, text });
+      input.value = '';
+    }
+
+    socket.on('private message', (msg) => {
+      if (!currentUser) return;
+      if (currentUser.role === 'admin') {
+        renderAdminChatUsers();
+        if (activeChatUser === msg.userId) appendMessageToDOM(msg);
+        else showToast('Nuevo mensaje de ' + msg.userId);
+      } else if (msg.userId === currentUser.username) {
+        appendMessageToDOM(msg);
+      }
+    });
+
+    async function renderAdminPanel() {
+      if (!currentUser || currentUser.role !== 'admin') { navigate('home'); return; }
+      const s = await api('/api/settings');
+      document.getElementById('admin-hero-title').value = s.heroTitle || '';
+      document.getElementById('admin-hero-subtitle').value = s.heroSubtitle || '';
+      const list = document.getElementById('admin-sections-list');
+      list.innerHTML = '';
+      (s.customSections || []).forEach(sec => {
+        const item = document.createElement('div');
+        item.style.cssText = 'display:flex; justify-content:space-between; align-items:center; padding:8px 0; border-bottom:1px solid var(--border-subtle);';
+        item.innerHTML = `<div><strong style="font-size:0.9rem;">${sec.title}</strong><div style="font-size:0.78rem; color:var(--text-muted);">${sec.desc}</div></div>
+          <button class="btn btn-danger btn-sm" onclick="deleteCustomSection('${sec.id}')">Quitar</button>`;
+        list.appendChild(item);
+      });
+    }
+
+    async function saveHeroSettings() {
+      const s = await api('/api/settings');
+      s.heroTitle = document.getElementById('admin-hero-title').value.trim();
+      s.heroSubtitle = document.getElementById('admin-hero-subtitle').value.trim();
+      await api('/api/settings', { method: 'POST', body: JSON.stringify(s) });
+      showToast('Presentación actualizada');
+      renderHome();
+    }
+
+    async function addCustomSection() {
+      const title = document.getElementById('sec-title-input').value.trim();
+      const desc = document.getElementById('sec-desc-input').value.trim();
+      if (!title || !desc) return showToast('Completa título y contenido');
+      const s = await api('/api/settings');
+      s.customSections = s.customSections || [];
+      s.customSections.push({ id: 's_' + Date.now(), title, desc });
+      await api('/api/settings', { method: 'POST', body: JSON.stringify(s) });
+      document.getElementById('sec-title-input').value = '';
+      document.getElementById('sec-desc-input').value = '';
+      renderAdminPanel(); renderHome(); showToast('Apartado añadido');
+    }
+
+    async function deleteCustomSection(id) {
+      const s = await api('/api/settings');
+      s.customSections = (s.customSections || []).filter(x => x.id !== id);
+      await api('/api/settings', { method: 'POST', body: JSON.stringify(s) });
+      renderAdminPanel(); renderHome(); showToast('Apartado eliminado');
+    }
+
+    window.addEventListener('DOMContentLoaded', async () => {
+      const savedUser = localStorage.getItem('adory_user');
+      if (token && savedUser) {
+        try {
+          currentUser = JSON.parse(savedUser);
+          socket.emit('join', currentUser.username);
+        } catch (e) { logout(); }
+      }
+      updateAuthUI();
+      await renderHome();
+      await renderPortfolio();
+    });
+  </script>
+</body>
+</html>
