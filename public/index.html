@@ -29,8 +29,19 @@
     .brand-title { font-family: 'Montserrat', sans-serif; font-weight: 900; font-size: 1.25rem; letter-spacing: 2px; line-height: 1; }
     .brand-sub { font-size: 0.65rem; letter-spacing: 4px; color: var(--text-muted); margin-top: 2px; }
     .nav-links { display: flex; align-items: center; gap: 1.5rem; list-style: none; }
-    .nav-links a { color: var(--text-muted); text-decoration: none; font-size: 0.9rem; font-weight: 500; cursor: pointer; }
+    .nav-links a { position: relative; color: var(--text-muted); text-decoration: none; font-size: 0.9rem; font-weight: 500; cursor: pointer; }
     .nav-links a:hover, .nav-links a.active { color: #fff; }
+    .notif-badge {
+      position: absolute; top: -7px; right: -16px;
+      background: #ef4444; color: #fff;
+      font-size: 0.62rem; font-weight: 700; line-height: 1;
+      min-width: 16px; height: 16px; padding: 0 4px;
+      border-radius: 99px;
+      display: inline-flex; align-items: center; justify-content: center;
+      box-shadow: 0 0 0 2px #030303;
+      pointer-events: none;
+    }
+    .notif-badge.hidden { display: none; }
     .nav-auth { display: flex; align-items: center; gap: 10px; }
     .user-badge { display: flex; align-items: center; gap: 8px; background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 6px 12px; border-radius: 99px; font-size: 0.85rem; }
     .role-tag { font-size: 0.65rem; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; background: #27272a; color: #d4d4d8; }
@@ -125,7 +136,7 @@
       <ul class="nav-links">
         <li><a onclick="navigate('home')" id="nav-home" class="active">Inicio</a></li>
         <li><a onclick="navigate('portfolio')" id="nav-portfolio">Portafolio</a></li>
-        <li><a onclick="navigate('chat')" id="nav-chat">Chat Privado</a></li>
+        <li><a onclick="navigate('chat')" id="nav-chat">Chat Privado <span id="chat-badge" class="notif-badge hidden">0</span></a></li>
         <li id="nav-admin-item" style="display:none;"><a onclick="navigate('admin')" id="nav-admin">Panel Admin</a></li>
       </ul>
       <div class="nav-auth" id="nav-auth-area"></div>
@@ -291,6 +302,49 @@
       return data;
     }
 
+    // ===== CONTADOR ROJO DE NO LEÍDOS =====
+    function setBadge(n) {
+      const el = document.getElementById('chat-badge');
+      if (!el) return;
+      if (n > 0) {
+        el.textContent = n > 99 ? '99+' : n;
+        el.classList.remove('hidden');
+      } else {
+        el.classList.add('hidden');
+      }
+    }
+
+    async function refreshUnread() {
+      if (!currentUser) { setBadge(0); return; }
+      try {
+        const data = await api('/api/unread-count');
+        setBadge(data.count);
+      } catch (e) {}
+    }
+
+    async function markActiveConversationRead() {
+      if (!currentUser || !activeChatUser) return;
+      try {
+        const data = await api('/api/messages/' + encodeURIComponent(activeChatUser) + '/read', { method: 'POST' });
+        setBadge(data.count);
+      } catch (e) {}
+    }
+
+    // ===== NOTIFICACIONES DEL NAVEGADOR =====
+    function requestNotifPermission() {
+      if ('Notification' in window && Notification.permission === 'default') {
+        try { Notification.requestPermission(); } catch (e) {}
+      }
+    }
+
+    function showNotification(title, body) {
+      if (!('Notification' in window) || Notification.permission !== 'granted') return;
+      try {
+        const n = new Notification(title, { body: body || '' });
+        n.onclick = () => { window.focus(); navigate('chat'); n.close(); };
+      } catch (e) {}
+    }
+
     function navigate(section) {
       document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
       document.getElementById('section-' + section).classList.add('active');
@@ -332,6 +386,8 @@
         closeModal('auth-modal');
         updateAuthUI();
         socket.emit('join', currentUser.username);
+        requestNotifPermission();
+        refreshUnread();
         showToast('Bienvenido, ' + currentUser.username);
         renderChatSection();
       } catch (err) { showToast(err.message); }
@@ -356,6 +412,7 @@
       token = null; currentUser = null; activeChatUser = null;
       localStorage.removeItem('adory_token');
       localStorage.removeItem('adory_user');
+      setBadge(0);
       updateAuthUI();
       navigate('home');
       showToast('Sesión cerrada');
@@ -478,7 +535,7 @@
       closeModal('player-modal');
     }
 
-    function renderChatSection() {
+    async function renderChatSection() {
       const notLogged = document.getElementById('chat-not-logged');
       const chatApp = document.getElementById('chat-app');
       if (!currentUser) { notLogged.style.display = 'block'; chatApp.style.display = 'none'; return; }
@@ -487,16 +544,20 @@
       const sidebar = document.getElementById('chat-sidebar');
       if (isAdmin) {
         sidebar.style.display = 'flex';
-        renderAdminChatUsers();
+        await renderAdminChatUsers();
         if (!activeChatUser) {
           document.getElementById('chat-with-name').textContent = 'Selecciona un cliente';
           document.getElementById('chat-messages').innerHTML = '<p style="color:var(--text-muted);">Elige una conversación a la izquierda.</p>';
-        } else loadMessages(activeChatUser);
+        } else {
+          await loadMessages(activeChatUser);
+          await markActiveConversationRead();
+        }
       } else {
         sidebar.style.display = 'none';
         activeChatUser = currentUser.username;
         document.getElementById('chat-with-name').textContent = 'Agente de Adory Services';
-        loadMessages(currentUser.username);
+        await loadMessages(currentUser.username);
+        await markActiveConversationRead();
       }
     }
 
@@ -509,7 +570,13 @@
         const li = document.createElement('li');
         li.className = 'chat-user-item ' + (activeChatUser === name ? 'active' : '');
         li.textContent = name;
-        li.onclick = () => { activeChatUser = name; document.getElementById('chat-with-name').textContent = 'Cliente: ' + name; renderAdminChatUsers(); loadMessages(name); };
+        li.onclick = async () => {
+          activeChatUser = name;
+          document.getElementById('chat-with-name').textContent = 'Cliente: ' + name;
+          await renderAdminChatUsers();
+          await loadMessages(name);
+          await markActiveConversationRead();
+        };
         list.appendChild(li);
       });
     }
@@ -546,15 +613,31 @@
       input.value = '';
     }
 
-    socket.on('private message', (msg) => {
+    // ===== SOCKET: mensajes y contadores =====
+    socket.on('private message', async (msg) => {
       if (!currentUser) return;
-      if (currentUser.role === 'admin') {
-        renderAdminChatUsers();
-        if (activeChatUser === msg.userId) appendMessageToDOM(msg);
-        else showToast('Nuevo mensaje de ' + msg.userId);
-      } else if (msg.userId === currentUser.username) {
+      const isAdmin = currentUser.role === 'admin';
+      if (!isAdmin && msg.userId !== currentUser.username) return;
+
+      const chatActive = document.getElementById('section-chat').classList.contains('active');
+      const viewing = chatActive && activeChatUser === msg.userId;
+
+      if (isAdmin) renderAdminChatUsers();
+
+      if (viewing) {
         appendMessageToDOM(msg);
+        await markActiveConversationRead();
+        if (!document.hasFocus()) {
+          showNotification(isAdmin ? ('Nuevo mensaje de ' + msg.userId) : 'Nuevo mensaje — Adory Services', msg.text);
+        }
+      } else {
+        showNotification(isAdmin ? ('Nuevo mensaje de ' + msg.userId) : 'Nuevo mensaje — Adory Services', msg.text);
       }
+    });
+
+    socket.on('unread:update', (data) => {
+      if (!currentUser) return;
+      if (typeof data.count === 'number') setBadge(data.count);
     });
 
     async function renderAdminPanel() {
@@ -611,6 +694,8 @@
         } catch (e) { logout(); }
       }
       updateAuthUI();
+      requestNotifPermission();
+      await refreshUnread();
       await renderHome();
       await renderPortfolio();
     });

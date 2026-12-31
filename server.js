@@ -1,7 +1,7 @@
 const express = require('express');
 const http = require('http');
 const { Server } = require('socket.io');
-const Database = require('better-sqlite3');
+const { createClient } = require('@libsql/client');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const path = require('path');
@@ -12,70 +12,104 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
 const JWT_SECRET = process.env.JWT_SECRET || 'adory-secreto-2026-cambialo';
+
+// Conexión a Turso (en producción) o archivo local (en desarrollo)
 const dataDir = path.join(__dirname, 'data');
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
+const localDbPath = path.join(dataDir, 'adory.db').replace(/\\/g, '/');
+const dbUrl = process.env.TURSO_DATABASE_URL || ('file:' + localDbPath);
 
-const db = new Database(path.join(dataDir, 'adory.db'));
+const db = createClient({
+  url: dbUrl,
+  authToken: process.env.TURSO_AUTH_TOKEN || undefined,
+});
 
-db.exec(`
-  CREATE TABLE IF NOT EXISTS users (
+async function run(sql, args = []) { return db.execute({ sql, args }); }
+async function get(sql, args = []) { const r = await db.execute({ sql, args }); return r.rows[0]; }
+async function all(sql, args = []) { const r = await db.execute({ sql, args }); return r.rows; }
+
+async function unreadCountFor(username, role) {
+  let row;
+  if (role === 'admin') {
+    row = await get("SELECT COUNT(*) as c FROM messages WHERE sender='user' AND is_read=0");
+  } else {
+    row = await get("SELECT COUNT(*) as c FROM messages WHERE userId=? AND sender='agent' AND is_read=0", [username]);
+  }
+  return Number(row.c);
+}
+
+async function initDB() {
+  await db.execute(`CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT UNIQUE NOT NULL,
     password TEXT NOT NULL,
     role TEXT DEFAULT 'client'
-  );
-  CREATE TABLE IF NOT EXISTS videos (
+  )`);
+  await db.execute(`CREATE TABLE IF NOT EXISTS videos (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     category TEXT,
     url TEXT NOT NULL,
     thumb TEXT,
     desc TEXT
-  );
-  CREATE TABLE IF NOT EXISTS messages (
+  )`);
+  await db.execute(`CREATE TABLE IF NOT EXISTS messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     userId TEXT NOT NULL,
     sender TEXT NOT NULL,
     text TEXT NOT NULL,
-    timestamp INTEGER NOT NULL
-  );
-  CREATE TABLE IF NOT EXISTS settings (
+    timestamp INTEGER NOT NULL,
+    is_read INTEGER DEFAULT 0
+  )`);
+  await db.execute(`CREATE TABLE IF NOT EXISTS settings (
     key TEXT PRIMARY KEY,
     value TEXT
-  );
-`);
+  )`);
 
-const adminExists = db.prepare('SELECT * FROM users WHERE username = ?').get('Adonias');
-if (!adminExists) {
-  const hash = bcrypt.hashSync('88888####@@@@jkkkkkaaaa2026', 10);
-  db.prepare('INSERT INTO users (username, password, role) VALUES (?, ?, ?)').run('Adonias', hash, 'admin');
-}
+  // Migración: añadir is_read a bases de datos ya existentes
+  try { await db.execute("ALTER TABLE messages ADD COLUMN is_read INTEGER DEFAULT 0"); } catch (e) {}
+  await db.execute("UPDATE messages SET is_read=0 WHERE is_read IS NULL");
 
-const videoCount = db.prepare('SELECT COUNT(*) as c FROM videos').get().c;
-if (videoCount === 0) {
-  const ins = db.prepare('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)');
-  ins.run('Commercial Cinematic Reel 4K', 'Comercial / Color Grading',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
-    'https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&w=800&q=80',
-    'Montaje de alta gama con corrección de color estilo cine y diseño sonoro inmersivo.');
-  ins.run('Urban Story — Music Video Edit', 'Music Video / VFX',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
-    'https://images.unsplash.com/photo-1536240478700-b869070f9279?auto=format&fit=crop&w=800&q=80',
-    'Edición rítmica beat-to-cut con transiciones dinámicas y motion graphics.');
-  ins.run('Documental Corto — Horizon', 'Documental',
-    'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
-    'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80',
-    'Narrativa visual pausada, etalonaje fílmico y mezcla de audio profesional.');
-}
+  // Admin por defecto
+  const admin = await get('SELECT * FROM users WHERE username = ?', ['Adonias']);
+  if (!admin) {
+    const hash = bcrypt.hashSync('88888####@@@@jkkkkkaaaa2026', 10);
+    await run('INSERT INTO users (username, password, role) VALUES (?, ?, ?)', ['Adonias', hash, 'admin']);
+  }
 
-const upsert = db.prepare('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
-if (!db.prepare('SELECT * FROM settings WHERE key = ?').get('heroTitle')) {
-  upsert.run('heroTitle', JSON.stringify('Elevamos tu visión al siguiente nivel'));
-  upsert.run('heroSubtitle', JSON.stringify('Edición de video profesional, montaje dinámico, corrección de color cinematográfica y diseño sonoro para marcas y creadores.'));
-  upsert.run('customSections', JSON.stringify([
-    { id: 's1', title: 'Montaje & Ritmo', desc: 'Cortes precisos, narrativa visual envolvente y sincronización al ritmo exacto.' },
-    { id: 's2', title: 'Color Grading', desc: 'Etalonaje profesional en DaVinci Resolve para darle identidad cinematográfica a tu marca.' }
-  ]));
+  // Videos iniciales
+  const videoCount = (await get('SELECT COUNT(*) as c FROM videos')).c;
+  if (Number(videoCount) === 0) {
+    await run('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)', [
+      'Commercial Cinematic Reel 4K', 'Comercial / Color Grading',
+      'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4',
+      'https://images.unsplash.com/photo-1574717024653-61fd2cf4d44d?auto=format&fit=crop&w=800&q=80',
+      'Montaje de alta gama con corrección de color estilo cine y diseño sonoro inmersivo.'
+    ]);
+    await run('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)', [
+      'Urban Story — Music Video Edit', 'Music Video / VFX',
+      'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/TearsOfSteel.mp4',
+      'https://images.unsplash.com/photo-1536240478700-b869070f9279?auto=format&fit=crop&w=800&q=80',
+      'Edición rítmica beat-to-cut con transiciones dinámicas y motion graphics.'
+    ]);
+    await run('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)', [
+      'Documental Corto — Horizon', 'Documental',
+      'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/Sintel.mp4',
+      'https://images.unsplash.com/photo-1492691527719-9d1e07e534b4?auto=format&fit=crop&w=800&q=80',
+      'Narrativa visual pausada, etalonaje fílmico y mezcla de audio profesional.'
+    ]);
+  }
+
+  // Configuración inicial
+  const heroTitle = await get('SELECT * FROM settings WHERE key = ?', ['heroTitle']);
+  if (!heroTitle) {
+    await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['heroTitle', JSON.stringify('Elevamos tu visión al siguiente nivel')]);
+    await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['heroSubtitle', JSON.stringify('Edición de video profesional, montaje dinámico, corrección de color cinematográfica y diseño sonoro para marcas y creadores.')]);
+    await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['customSections', JSON.stringify([
+      { id: 's1', title: 'Montaje & Ritmo', desc: 'Cortes precisos, narrativa visual envolvente y sincronización al ritmo exacto.' },
+      { id: 's2', title: 'Color Grading', desc: 'Etalonaje profesional en DaVinci Resolve para darle identidad cinematográfica a tu marca.' }
+    ])]);
+  }
 }
 
 app.use(express.json());
@@ -92,20 +126,21 @@ function adminOnly(req, res, next) {
   next();
 }
 
-app.post('/api/register', (req, res) => {
+// --- AUTENTICACIÓN ---
+app.post('/api/register', async (req, res) => {
   const { username, password } = req.body;
   if (!username || !password) return res.status(400).json({ error: 'Faltan datos' });
   if (username.toLowerCase() === 'adonias') return res.status(400).json({ error: 'Usuario reservado' });
   const hash = bcrypt.hashSync(password, 10);
   try {
-    db.prepare('INSERT INTO users (username, password, role) VALUES (?, ?, ?)').run(username, hash, 'client');
+    await run('INSERT INTO users (username, password, role) VALUES (?, ?, ?)', [username, hash, 'client']);
     res.json({ ok: true });
   } catch (e) { res.status(400).json({ error: 'El usuario ya existe' }); }
 });
 
-app.post('/api/login', (req, res) => {
+app.post('/api/login', async (req, res) => {
   const { username, password } = req.body;
-  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(username);
+  const user = await get('SELECT * FROM users WHERE username = ?', [username]);
   if (!user || !bcrypt.compareSync(password, user.password)) {
     return res.status(401).json({ error: 'Credenciales incorrectas' });
   }
@@ -113,63 +148,121 @@ app.post('/api/login', (req, res) => {
   res.json({ token, user: { username: user.username, role: user.role } });
 });
 
-app.get('/api/videos', (req, res) => res.json(db.prepare('SELECT * FROM videos ORDER BY id DESC').all()));
-
-app.post('/api/videos', auth, adminOnly, (req, res) => {
-  const { title, category, url, thumb, desc } = req.body;
-  const info = db.prepare('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)').run(title, category || '', url, thumb || '', desc || '');
-  res.json({ id: info.lastInsertRowid });
-});
-app.put('/api/videos/:id', auth, adminOnly, (req, res) => {
-  const { title, category, url, thumb, desc } = req.body;
-  db.prepare('UPDATE videos SET title=?, category=?, url=?, thumb=?, desc=? WHERE id=?').run(title, category || '', url, thumb || '', desc || '', req.params.id);
-  res.json({ ok: true });
-});
-app.delete('/api/videos/:id', auth, adminOnly, (req, res) => {
-  db.prepare('DELETE FROM videos WHERE id = ?').run(req.params.id);
-  res.json({ ok: true });
+// --- VIDEOS ---
+app.get('/api/videos', async (req, res) => {
+  res.json(await all('SELECT * FROM videos ORDER BY id DESC'));
 });
 
-app.get('/api/settings', (req, res) => {
-  const rows = db.prepare('SELECT * FROM settings').all();
+app.post('/api/videos', auth, adminOnly, async (req, res) => {
+  const { title, category, url, thumb, desc } = req.body;
+  const info = await run('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)', [title, category || '', url, thumb || '', desc || '']);
+  res.json({ id: Number(info.lastInsertRowid) });
+});
+
+app.put('/api/videos/:id', auth, adminOnly, async (req, res) => {
+  const { title, category, url, thumb, desc } = req.body;
+  await run('UPDATE videos SET title=?, category=?, url=?, thumb=?, desc=? WHERE id=?', [title, category || '', url, thumb || '', desc || '', req.params.id]);
+  res.json({ ok: true });
+});
+
+app.delete('/api/videos/:id', auth, adminOnly, async (req, res) => {
+  await run('DELETE FROM videos WHERE id = ?', [req.params.id]);
+  res.json({ ok: true });
+});
+
+// --- CONFIGURACIÓN ---
+app.get('/api/settings', async (req, res) => {
+  const rows = await all('SELECT * FROM settings');
   const settings = {};
   rows.forEach(r => { settings[r.key] = JSON.parse(r.value); });
   res.json(settings);
 });
-app.post('/api/settings', auth, adminOnly, (req, res) => {
+
+app.post('/api/settings', auth, adminOnly, async (req, res) => {
   const { heroTitle, heroSubtitle, customSections } = req.body;
-  upsert.run('heroTitle', JSON.stringify(heroTitle));
-  upsert.run('heroSubtitle', JSON.stringify(heroSubtitle));
-  upsert.run('customSections', JSON.stringify(customSections));
+  await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['heroTitle', JSON.stringify(heroTitle)]);
+  await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['heroSubtitle', JSON.stringify(heroSubtitle)]);
+  await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['customSections', JSON.stringify(customSections)]);
   res.json({ ok: true });
 });
 
-app.get('/api/chat-users', auth, adminOnly, (req, res) => {
-  const clients = db.prepare("SELECT username FROM users WHERE role != 'admin'").all().map(u => u.username);
-  const msgUsers = db.prepare('SELECT DISTINCT userId FROM messages').all().map(m => m.userId);
-  const all = Array.from(new Set([...clients, ...msgUsers])).filter(u => u && u !== 'Adonias');
-  res.json(all);
+// --- CHAT ---
+app.get('/api/chat-users', auth, adminOnly, async (req, res) => {
+  const clients = (await all("SELECT username FROM users WHERE role != 'admin'")).map(u => u.username);
+  const msgUsers = (await all('SELECT DISTINCT userId FROM messages')).map(m => m.userId);
+  const allUsers = Array.from(new Set([...clients, ...msgUsers])).filter(u => u && u !== 'Adonias');
+  res.json(allUsers);
 });
 
-app.get('/api/messages/:userId', auth, (req, res) => {
+app.get('/api/messages/:userId', auth, async (req, res) => {
   const target = req.params.userId;
   if (req.user.role !== 'admin' && req.user.username !== target) return res.status(403).json({ error: 'No permitido' });
-  res.json(db.prepare('SELECT * FROM messages WHERE userId = ? ORDER BY timestamp ASC').all(target));
+  const msgs = await all('SELECT * FROM messages WHERE userId = ? ORDER BY timestamp ASC', [target]);
+  res.json(msgs);
 });
 
+// NUEVO: conteo de mensajes no leídos del usuario autenticado
+app.get('/api/unread-count', auth, async (req, res) => {
+  try {
+    const count = await unreadCountFor(req.user.username, req.user.role);
+    res.json({ count });
+  } catch (e) {
+    res.json({ count: 0 });
+  }
+});
+
+// NUEVO: marcar como leídos los mensajes de una conversación
+app.post('/api/messages/:userId/read', auth, async (req, res) => {
+  const target = req.params.userId;
+  try {
+    if (req.user.role === 'admin') {
+      await run("UPDATE messages SET is_read=1 WHERE userId=? AND sender='user'", [target]);
+    } else {
+      if (req.user.username !== target) return res.status(403).json({ error: 'No permitido' });
+      await run("UPDATE messages SET is_read=1 WHERE userId=? AND sender='agent'", [target]);
+    }
+    const count = await unreadCountFor(req.user.username, req.user.role);
+    res.json({ ok: true, count });
+  } catch (e) {
+    res.status(500).json({ error: 'Error al marcar como leído' });
+  }
+});
+
+// --- SOCKET.IO ---
 io.on('connection', (socket) => {
-  socket.on('join', (username) => { if (username) socket.join(username); });
-  socket.on('private message', ({ from, to, text }) => {
+  socket.on('join', (username) => {
+    if (username) socket.join(username);
+  });
+
+  socket.on('private message', async ({ from, to, text }) => {
     if (!from || !to || !text) return;
     const timestamp = Date.now();
     const senderType = from === 'Adonias' ? 'agent' : 'user';
     const clientId = from === 'Adonias' ? to : from;
-    db.prepare('INSERT INTO messages (userId, sender, text, timestamp) VALUES (?, ?, ?, ?)').run(clientId, senderType, text, timestamp);
+
+    await run(
+      'INSERT INTO messages (userId, sender, text, timestamp, is_read) VALUES (?, ?, ?, ?, 0)',
+      [clientId, senderType, text, timestamp]
+    );
+
     const payload = { from, to, text, timestamp, userId: clientId, sender: senderType };
     io.to(clientId).emit('private message', payload);
     io.to('Adonias').emit('private message', payload);
+
+    // NUEVO: actualizar contadores de no leídos para ambos lados
+    try {
+      const clientCount = await unreadCountFor(clientId, 'client');
+      const adminCount = await unreadCountFor('Adonias', 'admin');
+      io.to(clientId).emit('unread:update', { count: clientCount });
+      io.to('Adonias').emit('unread:update', { count: adminCount });
+    } catch (e) {}
   });
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('Servidor Adory Services activo en http://localhost:' + PORT));
+
+initDB().then(() => {
+  server.listen(PORT, () => console.log('Servidor Adory Services activo en http://localhost:' + PORT));
+}).catch(err => {
+  console.error('Error al inicializar la base de datos:', err);
+});
