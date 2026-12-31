@@ -107,10 +107,25 @@
     .auth-tabs { display: flex; gap: 1rem; margin-bottom: 1.5rem; border-bottom: 1px solid var(--border-subtle); padding-bottom: 0.75rem; }
     .auth-tab { background: none; border: none; color: var(--text-muted); font-weight: 600; cursor: pointer; }
     .auth-tab.active { color: #fff; border-bottom: 2px solid #fff; }
-    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; }
+    .admin-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 2rem; margin-bottom: 2rem; }
     .panel-box { background: var(--bg-card); border: 1px solid var(--border-subtle); border-radius: var(--radius); padding: 1.8rem; }
     .info-sections-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.5rem; margin-top: 3rem; }
     .info-card { background: var(--bg-card); border: 1px solid var(--border-subtle); padding: 1.5rem; border-radius: var(--radius); text-align: left; }
+    .visitor-stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .visitor-stat-card { background: var(--bg-elevated); border: 1px solid var(--border-subtle); border-radius: 10px; padding: 1.2rem; text-align: center; }
+    .visitor-stat-val { font-family: 'Montserrat', sans-serif; font-size: 2rem; font-weight: 800; color: #fff; line-height: 1; }
+    .visitor-stat-lbl { font-size: 0.72rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 1px; margin-top: 6px; }
+    .breakdown-tabs { display: flex; gap: 8px; margin-bottom: 1rem; }
+    .breakdown-tab { background: transparent; border: 1px solid var(--border-subtle); color: var(--text-muted); padding: 6px 14px; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .breakdown-tab.active { background: #fff; color: #000; border-color: #fff; }
+    .breakdown-tab:hover { border-color: var(--border-strong); color: #fff; }
+    .breakdown-tab.active:hover { color: #000; }
+    .visits-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    .visits-table th { text-align: left; padding: 10px; color: var(--text-muted); font-weight: 600; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 1px; border-bottom: 1px solid var(--border-strong); }
+    .visits-table td { padding: 10px; border-bottom: 1px solid var(--border-subtle); }
+    .visits-table td:last-child, .visits-table th:last-child { text-align: right; }
+    .visits-table tr:last-child td { border-bottom: none; }
+    .empty-stats { color: var(--text-dim); text-align: center; padding: 1.5rem; font-size: 0.88rem; }
     #toast { position: fixed; bottom: 24px; right: 24px; background: #fff; color: #000; padding: 12px 20px; border-radius: 8px; font-weight: 600; transform: translateY(100px); opacity: 0; transition: all 0.3s; z-index: 2000; }
     #toast.show { transform: translateY(0); opacity: 1; }
     @media (max-width: 860px) { .chat-container { grid-template-columns: 1fr; } .chat-sidebar { display: none; } .admin-grid { grid-template-columns: 1fr; } .nav-links { display: none; } }
@@ -213,7 +228,7 @@
       <div class="section-header">
         <div>
           <h2 class="section-title">Panel de Administración</h2>
-          <p class="section-subtitle">Solo Adonias — Gestión de contenido y apartados</p>
+          <p class="section-subtitle">Solo Adonias — Gestión de contenido, apartados y estadísticas</p>
         </div>
       </div>
       <div class="admin-grid">
@@ -230,6 +245,38 @@
           <button class="btn btn-primary" onclick="addCustomSection()">Añadir Apartado</button>
           <div id="admin-sections-list" style="margin-top:1.5rem;"></div>
         </div>
+      </div>
+
+      <!-- NUEVO: Panel de estadísticas de visitantes -->
+      <div class="panel-box">
+        <h3>3. Estadísticas de Visitantes</h3>
+        <p style="color:var(--text-muted); font-size:0.85rem; margin-bottom:1.2rem;">
+          Registro anónimo de personas que han entrado a la página (sin datos personales). Se cuenta 1 visita única por persona por día.
+        </p>
+        <div class="visitor-stats-grid">
+          <div class="visitor-stat-card">
+            <div class="visitor-stat-val" id="stat-total-visitors">—</div>
+            <div class="visitor-stat-lbl">Total Lifetime</div>
+          </div>
+          <div class="visitor-stat-card">
+            <div class="visitor-stat-val" id="stat-today-visitors">—</div>
+            <div class="visitor-stat-lbl">Hoy</div>
+          </div>
+          <div class="visitor-stat-card">
+            <div class="visitor-stat-val" id="stat-week-visitors">—</div>
+            <div class="visitor-stat-lbl">Esta Semana</div>
+          </div>
+          <div class="visitor-stat-card">
+            <div class="visitor-stat-val" id="stat-month-visitors">—</div>
+            <div class="visitor-stat-lbl">Este Mes</div>
+          </div>
+        </div>
+        <div class="breakdown-tabs">
+          <button class="breakdown-tab active" id="tab-day" onclick="showBreakdown('day')">Por Día</button>
+          <button class="breakdown-tab" id="tab-week" onclick="showBreakdown('week')">Por Semana</button>
+          <button class="breakdown-tab" id="tab-month" onclick="showBreakdown('month')">Por Mes</button>
+        </div>
+        <div id="breakdown-content"></div>
       </div>
     </section>
   </main>
@@ -302,6 +349,30 @@
       return data;
     }
 
+    // ===== VISITAS ANÓNIMAS =====
+    function getOrCreateVisitorId() {
+      try {
+        let id = localStorage.getItem('adory_visitor_id');
+        if (!id) {
+          id = 'v_' + Date.now() + '_' + Math.random().toString(36).slice(2, 11);
+          localStorage.setItem('adory_visitor_id', id);
+        }
+        return id;
+      } catch (e) { return null; }
+    }
+
+    function trackVisit() {
+      try {
+        const visitorId = getOrCreateVisitorId();
+        if (!visitorId) return;
+        fetch('/api/track-visit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ visitorId })
+        }).catch(() => {});
+      } catch (e) {}
+    }
+
     // ===== CONTADOR ROJO DE NO LEÍDOS =====
     function setBadge(n) {
       const el = document.getElementById('chat-badge');
@@ -354,7 +425,7 @@
       if (section === 'home') renderHome();
       if (section === 'portfolio') renderPortfolio();
       if (section === 'chat') renderChatSection();
-      if (section === 'admin') renderAdminPanel();
+      if (section === 'admin') { renderAdminPanel(); loadVisitStats(); }
     }
 
     function openAuthModal(tab = 'login') {
@@ -613,7 +684,6 @@
       input.value = '';
     }
 
-    // ===== SOCKET: mensajes y contadores =====
     socket.on('private message', async (msg) => {
       if (!currentUser) return;
       const isAdmin = currentUser.role === 'admin';
@@ -656,6 +726,50 @@
       });
     }
 
+    // ===== ESTADÍSTICAS DE VISITANTES =====
+    let visitStats = null;
+    let breakdownMode = 'day';
+
+    async function loadVisitStats() {
+      if (!currentUser || currentUser.role !== 'admin') return;
+      try {
+        visitStats = await api('/api/admin/visits');
+        document.getElementById('stat-total-visitors').textContent = visitStats.totalVisitors;
+        document.getElementById('stat-today-visitors').textContent = visitStats.todayVisitors;
+        document.getElementById('stat-week-visitors').textContent = visitStats.weekVisitors;
+        document.getElementById('stat-month-visitors').textContent = visitStats.monthVisitors;
+        renderBreakdown();
+      } catch (e) {}
+    }
+
+    function showBreakdown(mode) {
+      breakdownMode = mode;
+      ['day', 'week', 'month'].forEach(m => {
+        document.getElementById('tab-' + m).classList.toggle('active', m === mode);
+      });
+      renderBreakdown();
+    }
+
+    function renderBreakdown() {
+      if (!visitStats) return;
+      const data = breakdownMode === 'day' ? visitStats.daily
+        : breakdownMode === 'week' ? visitStats.weekly
+        : visitStats.monthly;
+      const container = document.getElementById('breakdown-content');
+      if (!data || !data.length) {
+        container.innerHTML = '<p class="empty-stats">Sin datos aún. Los visitantes aparecerán aquí conforme entren a la página.</p>';
+        return;
+      }
+      let html = '<table class="visits-table"><thead><tr><th>';
+      html += breakdownMode === 'day' ? 'Fecha' : breakdownMode === 'week' ? 'Semana' : 'Mes';
+      html += '</th><th>Visitantes únicos</th></tr></thead><tbody>';
+      data.forEach(row => {
+        html += `<tr><td>${row.period}</td><td>${row.count}</td></tr>`;
+      });
+      html += '</tbody></table>';
+      container.innerHTML = html;
+    }
+
     async function saveHeroSettings() {
       const s = await api('/api/settings');
       s.heroTitle = document.getElementById('admin-hero-title').value.trim();
@@ -686,6 +800,9 @@
     }
 
     window.addEventListener('DOMContentLoaded', async () => {
+      // Registrar la visita anónima SIEMPRE (incluso sin login)
+      trackVisit();
+
       const savedUser = localStorage.getItem('adory_user');
       if (token && savedUser) {
         try {

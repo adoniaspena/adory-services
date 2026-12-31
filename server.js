@@ -13,7 +13,6 @@ const io = new Server(server, { cors: { origin: '*' } });
 
 const JWT_SECRET = process.env.JWT_SECRET || 'adory-secreto-2026-cambialo';
 
-// Conexión a Turso (en producción) o archivo local (en desarrollo)
 const dataDir = path.join(__dirname, 'data');
 if (!fs.existsSync(dataDir)) fs.mkdirSync(dataDir, { recursive: true });
 const localDbPath = path.join(dataDir, 'adory.db').replace(/\\/g, '/');
@@ -27,6 +26,15 @@ const db = createClient({
 async function run(sql, args = []) { return db.execute({ sql, args }); }
 async function get(sql, args = []) { const r = await db.execute({ sql, args }); return r.rows[0]; }
 async function all(sql, args = []) { const r = await db.execute({ sql, args }); return r.rows; }
+
+function getISOWeek(date) {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const weekNo = Math.ceil((((d - yearStart) / 86400000) + 1) / 7);
+  return d.getUTCFullYear() + '-W' + String(weekNo).padStart(2, '0');
+}
 
 async function unreadCountFor(username, role) {
   let row;
@@ -65,19 +73,30 @@ async function initDB() {
     key TEXT PRIMARY KEY,
     value TEXT
   )`);
+  // NUEVA TABLA: visitas anónimas
+  await db.execute(`CREATE TABLE IF NOT EXISTS visits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    visitorId TEXT NOT NULL,
+    visitDate TEXT NOT NULL,
+    visitWeek TEXT NOT NULL,
+    visitMonth TEXT NOT NULL,
+    timestamp INTEGER NOT NULL,
+    UNIQUE(visitorId, visitDate)
+  )`);
+  try { await db.execute("CREATE INDEX IF NOT EXISTS idx_visits_date ON visits(visitDate)"); } catch (e) {}
+  try { await db.execute("CREATE INDEX IF NOT EXISTS idx_visits_week ON visits(visitWeek)"); } catch (e) {}
+  try { await db.execute("CREATE INDEX IF NOT EXISTS idx_visits_month ON visits(visitMonth)"); } catch (e) {}
+  try { await db.execute("CREATE INDEX IF NOT EXISTS idx_visits_visitor ON visits(visitorId)"); } catch (e) {}
 
-  // Migración: añadir is_read a bases de datos ya existentes
   try { await db.execute("ALTER TABLE messages ADD COLUMN is_read INTEGER DEFAULT 0"); } catch (e) {}
   await db.execute("UPDATE messages SET is_read=0 WHERE is_read IS NULL");
 
-  // Admin por defecto
   const admin = await get('SELECT * FROM users WHERE username = ?', ['Adonias']);
   if (!admin) {
     const hash = bcrypt.hashSync('88888####@@@@jkkkkkaaaa2026', 10);
     await run('INSERT INTO users (username, password, role) VALUES (?, ?, ?)', ['Adonias', hash, 'admin']);
   }
 
-  // Videos iniciales
   const videoCount = (await get('SELECT COUNT(*) as c FROM videos')).c;
   if (Number(videoCount) === 0) {
     await run('INSERT INTO videos (title, category, url, thumb, desc) VALUES (?, ?, ?, ?, ?)', [
@@ -100,7 +119,6 @@ async function initDB() {
     ]);
   }
 
-  // Configuración inicial
   const heroTitle = await get('SELECT * FROM settings WHERE key = ?', ['heroTitle']);
   if (!heroTitle) {
     await run('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)', ['heroTitle', JSON.stringify('Elevamos tu visión al siguiente nivel')]);
@@ -201,17 +219,13 @@ app.get('/api/messages/:userId', auth, async (req, res) => {
   res.json(msgs);
 });
 
-// NUEVO: conteo de mensajes no leídos del usuario autenticado
 app.get('/api/unread-count', auth, async (req, res) => {
   try {
     const count = await unreadCountFor(req.user.username, req.user.role);
     res.json({ count });
-  } catch (e) {
-    res.json({ count: 0 });
-  }
+  } catch (e) { res.json({ count: 0 }); }
 });
 
-// NUEVO: marcar como leídos los mensajes de una conversación
 app.post('/api/messages/:userId/read', auth, async (req, res) => {
   const target = req.params.userId;
   try {
@@ -223,16 +237,59 @@ app.post('/api/messages/:userId/read', auth, async (req, res) => {
     }
     const count = await unreadCountFor(req.user.username, req.user.role);
     res.json({ ok: true, count });
-  } catch (e) {
-    res.status(500).json({ error: 'Error al marcar como leído' });
-  }
+  } catch (e) { res.status(500).json({ error: 'Error al marcar como leído' }); }
+});
+
+// --- VISITAS ANÓNIMAS ---
+app.post('/api/track-visit', async (req, res) => {
+  try {
+    const { visitorId } = req.body || {};
+    if (!visitorId || typeof visitorId !== 'string' || visitorId.length > 100) {
+      return res.json({ ok: false });
+    }
+    const now = new Date();
+    const visitDate = now.toISOString().slice(0, 10);
+    const visitMonth = now.toISOString().slice(0, 7);
+    const visitWeek = getISOWeek(now);
+    await run(
+      'INSERT OR IGNORE INTO visits (visitorId, visitDate, visitWeek, visitMonth, timestamp) VALUES (?, ?, ?, ?, ?)',
+      [visitorId, visitDate, visitWeek, visitMonth, Date.now()]
+    );
+    res.json({ ok: true });
+  } catch (e) { res.json({ ok: false }); }
+});
+
+app.get('/api/admin/visits', auth, adminOnly, async (req, res) => {
+  try {
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    const thisWeek = getISOWeek(now);
+    const thisMonth = now.toISOString().slice(0, 7);
+
+    const totalRow = await get('SELECT COUNT(DISTINCT visitorId) as c FROM visits');
+    const todayRow = await get('SELECT COUNT(DISTINCT visitorId) as c FROM visits WHERE visitDate = ?', [today]);
+    const weekRow = await get('SELECT COUNT(DISTINCT visitorId) as c FROM visits WHERE visitWeek = ?', [thisWeek]);
+    const monthRow = await get('SELECT COUNT(DISTINCT visitorId) as c FROM visits WHERE visitMonth = ?', [thisMonth]);
+
+    const daily = await all('SELECT visitDate as period, COUNT(DISTINCT visitorId) as count FROM visits GROUP BY visitDate ORDER BY visitDate DESC LIMIT 30');
+    const weekly = await all('SELECT visitWeek as period, COUNT(DISTINCT visitorId) as count FROM visits GROUP BY visitWeek ORDER BY visitWeek DESC LIMIT 12');
+    const monthly = await all('SELECT visitMonth as period, COUNT(DISTINCT visitorId) as count FROM visits GROUP BY visitMonth ORDER BY visitMonth DESC LIMIT 12');
+
+    res.json({
+      totalVisitors: Number(totalRow.c) || 0,
+      todayVisitors: Number(todayRow.c) || 0,
+      weekVisitors: Number(weekRow.c) || 0,
+      monthVisitors: Number(monthRow.c) || 0,
+      daily: daily.map(r => ({ period: r.period, count: Number(r.count) || 0 })),
+      weekly: weekly.map(r => ({ period: r.period, count: Number(r.count) || 0 })),
+      monthly: monthly.map(r => ({ period: r.period, count: Number(r.count) || 0 }))
+    });
+  } catch (e) { res.status(500).json({ error: 'Error al obtener estadísticas' }); }
 });
 
 // --- SOCKET.IO ---
 io.on('connection', (socket) => {
-  socket.on('join', (username) => {
-    if (username) socket.join(username);
-  });
+  socket.on('join', (username) => { if (username) socket.join(username); });
 
   socket.on('private message', async ({ from, to, text }) => {
     if (!from || !to || !text) return;
@@ -249,7 +306,6 @@ io.on('connection', (socket) => {
     io.to(clientId).emit('private message', payload);
     io.to('Adonias').emit('private message', payload);
 
-    // NUEVO: actualizar contadores de no leídos para ambos lados
     try {
       const clientCount = await unreadCountFor(clientId, 'client');
       const adminCount = await unreadCountFor('Adonias', 'admin');
